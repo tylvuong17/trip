@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Trip</title>
+<meta name="theme-color" content="#f3f4f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1114" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Trip">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<style>html{font:16px/1.4 -apple-system,system-ui,sans-serif;background:#f3f4f6;color:#16181d}@media (prefers-color-scheme:dark){html{background:#0f1114;color:#f2f3f5}}body{margin:0}#gate{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:32px;text-align:center}#gate h1{margin:0;font-size:22px}#gate p{margin:0;max-width:32ch;opacity:.75}</style>
+</head>
+<body>
+<div id="gate"><h1>Trip</h1><p id="gate-msg">Opening…</p></div>
+<noscript><p style="padding:24px">This page needs JavaScript turned on.</p></noscript>
+<script>(function () {
+  'use strict';
+  var NAME = "trip-key-crew";
+  function say(t) { var el = document.getElementById('gate-msg'); if (el) el.textContent = t; }
+  function gate(t) { document.body.innerHTML = '<div id="gate"><h1>Trip</h1><p id="gate-msg"></p></div>'; say(t); }
+  function bytes(s) {
+    s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
+    var b = atob(s), out = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) out[i] = b.charCodeAt(i); return out;
+  }
+  var inUrl = /[?&#]k=([A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])/.exec(location.search + location.hash), k = inUrl ? inUrl[1] : null;
+  if (!k) { try { k = localStorage.getItem(NAME); } catch (e) {} }
+  if (!k) return say('This page opens with its private link.');
+  if (!(window.crypto && window.crypto.subtle && window.fetch && window.TextDecoder)) return say('This browser cannot open the page. Try it in Safari or Chrome.');
+  var LOAD = 'Could not load the page. Check the connection and open it again.';
+  fetch('app.bin', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('load'); return r.arrayBuffer(); })
+    .then(function (buf) {
+      return Promise.resolve().then(function () { return crypto.subtle.importKey('raw', bytes(k), { name: 'AES-GCM' }, false, ['decrypt']); })
+        .then(function (key) { return crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(buf, 0, 12) }, key, new Uint8Array(buf, 12)); })
+        .catch(function () { throw new Error('key'); });
+    })
+    .then(function (text) {
+      var app = JSON.parse(new TextDecoder().decode(text));
+      try { localStorage.setItem(NAME, k); } catch (e) {}
+      /* the key rides in the address, so a Home Screen icon or a bookmark made from here opens the page too */
+      if (!/[?&]k=/.test(location.search)) { try { history.replaceState(null, '', location.pathname + '?k=' + k + (/^#k=/.test(location.hash) ? '' : location.hash)); } catch (e) {} }
+      document.title = app.title;
+      var st = document.createElement('style'); st.textContent = app.css; document.head.appendChild(st);
+      document.body.innerHTML = app.body;
+      (function run(i) {
+        if (i >= app.scripts.length) return;
+        var s = app.scripts[i], el = document.createElement('script');
+        if (s.src) { el.src = s.src; el.onload = function () { run(i + 1); }; el.onerror = function () { gate(LOAD); }; document.body.appendChild(el); }
+        else { el.textContent = s.code + '\n//# sourceURL=' + s.name; document.body.appendChild(el); run(i + 1); }
+      })(0);
+    })
+    .catch(function (e) {
+      if (e && e.message === 'key') { if (!inUrl) { try { localStorage.removeItem(NAME); } catch (x) {} } return say('That link does not open this page. Use the link you were sent.'); }
+      say(LOAD);
+    });
+})();</script>
+</body>
+</html>
